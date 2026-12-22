@@ -168,3 +168,150 @@ async function disconnectVoice({ nextUiState, manual = false, notifyBackend = tr
       void chrome.runtime.lastError;
     });
   } catch (_) {
+    // Offscreen may not exist yet
+  }
+
+  if (notifyBackend && prevRoomCode) {
+    callBackend('/api/voice/leave', {
+      method: 'POST',
+      body: { roomCode: prevRoomCode },
+    }).catch(() => {});
+  }
+
+  broadcastState();
+}
+
+async function connectToRoom({ tabId, roomCode, detectionMode }) {
+  await initPromise;
+
+  const normalizedCode = String(roomCode || '').trim().toUpperCase();
+  if (!normalizedCode) return;
+
+  // Avoid duplicate connections if already in this exact room
+  if (
+    state.voice.roomCode === normalizedCode &&
+    (state.voice.uiState === UI_STATES.VOICE_CONNECTED ||
+      state.voice.uiState === UI_STATES.CONNECTING_VOICE)
+  ) {
+    return;
+  }
+
+  const myGen = ++state.voice.generation;
+  const previousRoom = state.voice.roomCode;
+
+  state.voice.manuallyDisconnected = false;
+  state.voice.activeTabId = tabId;
+  state.voice.roomCode = normalizedCode;
+  state.voice.detectionMode = detectionMode;
+  state.voice.error = null;
+  state.voice.uiState = UI_STATES.CONNECTING_VOICE;
+  broadcastState();
+
+  try {
+    if (previousRoom && previousRoom !== normalizedCode) {
+      chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_DISCONNECT }, () => {
+        void chrome.runtime.lastError;
+      });
+      await callBackend('/api/voice/leave', {
+        method: 'POST',
+        body: { roomCode: previousRoom },
+      }).catch(() => {});
+    }
+
+    const joinData = await callBackend('/api/voice/join', {
+      method: 'POST',
+      body: {
+        roomCode: normalizedCode,
+        displayName: state.displayName,
+      },
+    });
+
+    if (myGen !== state.voice.generation) {
+      return; // Superseded by a newer room switch or disconnect
+    }
+
+    state.voice.voiceRoomId = joinData.voiceRoomId;
+    await ensureOffscreenDocument();
+
+    if (myGen !== state.voice.generation) {
+      return;
+    }
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.OFFSCREEN_CONNECT,
+        payload: {
+          generation: myGen,
+          backendUrl: state.backendUrl,
+          clientId: state.clientId,
+          displayName: state.displayName,
+          voiceRoomId: joinData.voiceRoomId,
+          iceServers: joinData.iceServers,
+          muted: state.muted,
+          volume: state.volume,
+        },
+      },
+      () => {
+        void chrome.runtime.lastError;
+      }
+    );
+  } catch (err) {
+    if (myGen !== state.voice.generation) return;
+    state.voice.error = err.message || 'Failed to connect to voice.';
+    state.voice.uiState = err.message?.toLowerCase().includes('fetch')
+      ? UI_STATES.NETWORK_DISCONNECTED
+      : computeIdleUiState();
+    broadcastState();
+  }
+}
+
+async function openPermissionPrompt() {
+  const url = chrome.runtime.getURL(PERMISSION_PATH);
+  await chrome.tabs.create({ url, active: true });
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (!tabSessions.has(tabId)) return;
+  tabSessions.delete(tabId);
+
+  if (state.voice.activeTabId === tabId) {
+    disconnectVoice({
+      nextUiState: computeIdleUiState(),
+      manual: false,
+      notifyBackend: true,
+    });
+  } else {
+    if (
+      state.voice.uiState === UI_STATES.WAITING_FOR_MATCH ||
+      state.voice.uiState === UI_STATES.AUTO_DETECTION_UNAVAILABLE
+    ) {
+      state.voice.uiState = computeIdleUiState();
+    }
+    broadcastState();
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const type = message?.type;
+
+  if (type === MSG.GAME_STATUS_UPDATE && sender.tab?.id) {
+    const tabId = sender.tab.id;
+    const payload = message.payload || {};
+    tabSessions.set(tabId, payload);
+
+    if (payload.roomCode && !state.voice.manuallyDisconnected) {
+      connectToRoom({
+        tabId,
+        roomCode: payload.roomCode,
+        detectionMode: payload.detectionMode || 'automatic',
+      });
+    } else if (
+      !payload.roomCode &&
+      state.voice.activeTabId === tabId &&
+      state.voice.detectionMode === 'automatic'
+    ) {
+      disconnectVoice({ nextUiState: computeIdleUiState(), manual: false });
+    } else if (!state.voice.roomCode) {
+      state.voice.uiState = computeIdleUiState();
+      broadcastState();
+    }
