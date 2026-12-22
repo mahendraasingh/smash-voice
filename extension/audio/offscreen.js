@@ -176,3 +176,134 @@
       }
       reportState('connected');
     };
+
+    return entry;
+  }
+
+  async function disconnectCurrentSession() {
+    stopSpeakingMonitor();
+
+    for (const peerId of Array.from(peers.keys())) {
+      removePeer(peerId);
+    }
+
+    if (socket) {
+      try {
+        socket.emit('rtc:leave');
+        socket.disconnect();
+      } catch (_) {}
+      socket = null;
+    }
+
+    if (localStream) {
+      for (const track of localStream.getTracks()) {
+        track.stop();
+      }
+      localStream = null;
+    }
+
+    while (audioContainer.firstChild) {
+      audioContainer.removeChild(audioContainer.firstChild);
+    }
+
+    activeVoiceRoomId = null;
+  }
+
+  async function connectP2P({
+    generation,
+    backendUrl,
+    clientId,
+    displayName,
+    voiceRoomId,
+    iceServers,
+    muted,
+    volume,
+  }) {
+    activeGeneration = generation;
+    currentMuted = Boolean(muted);
+    currentVolume = typeof volume === 'number' ? volume : 1.0;
+
+    await disconnectCurrentSession();
+    if (generation !== activeGeneration) return;
+
+    localClientId = clientId;
+    localDisplayName = displayName || 'Player';
+    activeVoiceRoomId = voiceRoomId;
+    if (Array.isArray(iceServers) && iceServers.length > 0) {
+      iceConfig = iceServers;
+    }
+
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (micErr) {
+      const msg = micErr?.message || '';
+      const isPermissionErr =
+        micErr?.name === 'NotAllowedError' ||
+        micErr?.name === 'PermissionDeniedError' ||
+        msg.toLowerCase().includes('permission');
+
+      if (isPermissionErr) {
+        reportState('mic_permission_required', {
+          error: 'Microphone permission is required to speak in voice chat.',
+        });
+        return;
+      }
+
+      reportState('error', { error: msg || 'Unable to access microphone.' });
+      return;
+    }
+
+    if (generation !== activeGeneration) {
+      await disconnectCurrentSession();
+      return;
+    }
+
+    for (const track of localStream.getAudioTracks()) {
+      track.enabled = !currentMuted;
+    }
+
+    startSpeakingMonitor(localStream);
+
+    socket = globalThis.io(backendUrl, {
+      auth: { clientId: localClientId, displayName: localDisplayName },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+    });
+
+    socket.on('connect', () => {
+      if (generation !== activeGeneration) return;
+      socket.emit('rtc:join', { voiceRoomId: activeVoiceRoomId });
+      socket.emit('rtc:mute', { muted: currentMuted });
+      reportState('connected');
+    });
+
+    socket.on('disconnect', () => {
+      if (generation !== activeGeneration || !activeVoiceRoomId) return;
+      reportState('reconnecting');
+    });
+
+    socket.on('connect_error', (err) => {
+      if (generation !== activeGeneration) return;
+      reportState('error', { error: err?.message || 'Signaling server unreachable.' });
+    });
+
+    socket.on('rtc:peers', async ({ peers: existingPeers }) => {
+      if (generation !== activeGeneration || !Array.isArray(existingPeers)) return;
+      for (const peerInfo of existingPeers) {
+        const entry = createPeerConnection(
+          peerInfo.clientId,
+          peerInfo.displayName,
+          peerInfo.muted
+        );
+        const offer = await entry.pc.createOffer();
+        await entry.pc.setLocalDescription(offer);
+        socket.emit('rtc:offer', {
+          to: peerInfo.clientId,
+          sdp: entry.pc.localDescription,
