@@ -157,3 +157,133 @@
     els.pttToggleBtn.classList.toggle('is-active', Boolean(state.pushToTalk));
     els.pttLabel.textContent = state.pushToTalk ? 'PTT: On' : 'PTT: Off';
     els.pttHint.classList.toggle('hidden', !state.pushToTalk || !isConnected);
+
+    const volPct = Math.round((state.volume ?? 1) * 100);
+    els.volumeSlider.value = String(volPct);
+    els.volumeValue.textContent = `${volPct}%`;
+
+    if (document.activeElement !== els.displayNameInput && state.displayName) {
+      els.displayNameInput.value = state.displayName;
+    }
+    if (document.activeElement !== els.backendUrlInput && state.backendUrl) {
+      els.backendUrlInput.value = state.backendUrl;
+    }
+
+    renderParticipants(state.participants || []);
+  }
+
+  // Event Listeners
+  els.manualJoinForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const parsed = parseRoomCode(els.roomCodeInput.value);
+    if (!parsed) {
+      els.alertBanner.textContent =
+        'Enter a valid room code (3-24 letters, numbers, hyphens, or underscores).';
+      els.alertBanner.classList.remove('hidden');
+      return;
+    }
+    els.roomCodeInput.value = parsed;
+    chrome.runtime.sendMessage({
+      type: MSG.JOIN_ROOM_MANUAL,
+      payload: { roomCode: parsed },
+    });
+  });
+
+  els.muteBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: MSG.TOGGLE_MUTE });
+  });
+
+  els.disconnectBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: MSG.LEAVE_VOICE });
+  });
+
+  els.grantMicBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: MSG.REQUEST_MIC_PERMISSION });
+  });
+
+  els.volumeSlider.addEventListener('input', (e) => {
+    const pct = Number(e.target.value);
+    els.volumeValue.textContent = `${pct}%`;
+    chrome.runtime.sendMessage({
+      type: MSG.SET_VOLUME,
+      payload: { volume: pct / 100 },
+    });
+  });
+
+  els.pttToggleBtn.addEventListener('click', () => {
+    const nextPtt = !currentState?.pushToTalk;
+    chrome.runtime.sendMessage({
+      type: MSG.SET_PTT,
+      payload: { enabled: nextPtt },
+    });
+    if (nextPtt && !currentState?.muted) {
+      chrome.runtime.sendMessage({ type: MSG.SET_MUTED, payload: { muted: true } });
+    }
+  });
+
+  // Push-to-talk Spacebar & Hold button when popup is focused
+  function setPttActive(active) {
+    if (!currentState?.pushToTalk || currentState?.uiState !== UI_STATES.VOICE_CONNECTED) {
+      return;
+    }
+    chrome.runtime.sendMessage({
+      type: MSG.SET_MUTED,
+      payload: { muted: !active },
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !e.repeat && document.activeElement?.tagName !== 'INPUT') {
+      if (currentState?.pushToTalk) {
+        e.preventDefault();
+        setPttActive(true);
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && document.activeElement?.tagName !== 'INPUT') {
+      if (currentState?.pushToTalk) {
+        e.preventDefault();
+        setPttActive(false);
+      }
+    }
+  });
+
+  els.pttHoldBtn.addEventListener('mousedown', () => setPttActive(true));
+  els.pttHoldBtn.addEventListener('mouseup', () => setPttActive(false));
+  els.pttHoldBtn.addEventListener('mouseleave', () => setPttActive(false));
+
+  els.saveNameBtn.addEventListener('click', () => {
+    const name = els.displayNameInput.value.trim();
+    if (name) {
+      chrome.runtime.sendMessage({
+        type: MSG.SET_DISPLAY_NAME,
+        payload: { displayName: name },
+      });
+    }
+  });
+
+  els.saveBackendBtn.addEventListener('click', () => {
+    const url = els.backendUrlInput.value.trim();
+    if (url) {
+      chrome.runtime.sendMessage({
+        type: MSG.SET_BACKEND_URL,
+        payload: { backendUrl: url },
+      });
+    }
+  });
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === MSG.STATE_UPDATED) {
+      render(message.payload);
+    }
+  });
+
+  chrome.runtime.sendMessage({ type: MSG.GET_STATE }, (state) => {
+    if (!chrome.runtime.lastError && state) {
+      render(state);
+    }
+  });
+})();
+
