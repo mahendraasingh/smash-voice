@@ -77,3 +77,67 @@
 
     <!-- Participants Section -->
     <section id="participantsCard" class="card">
+      <div class="card-header">
+        <span class="card-title">Voice Channel</span>
+        <span id="participantCount" class="badge badge-blue">0 players</span>
+      </div>
+      <ul id="participantsList" class="participants-list">
+        <li class="empty-state">Join a private match room to talk with players.</li>
+      </ul>
+    </section>
+
+    <!-- Voice Controls -->
+    <section id="controlsCard" class="card">
+      <div class="controls-row">
+        <button id="muteBtn" class="btn btn-control" disabled>
+          <span id="muteIcon">🎙️</span>
+          <span id="muteLabel">Mute</span>
+        </button>
+
+        <button id="pttToggleBtn" class="btn btn-control" title="Hold Spacebar to talk when enabled">
+          <span>⌨️</span>
+          <span id="pttLabel">PTT: Off</span>
+        </button>
+
+        <button id="disconnectBtn" class="btn btn-danger" disabled>Leave</button>
+      </div>
+
+      <div id="pttHint" class="ptt-hint hidden">
+        Push-to-Talk active — hold <kbd>Space</kbd> or <button id="pttHoldBtn" class="ptt-hold-btn">Hold to Talk</button>
+      </div>
+
+      <div class="volume-row">
+        <label for="volumeSlider" class="volume-label">Speaker Volume</label>
+        <input id="volumeSlider" type="range" min="0" max="100" value="100" />
+        <span id="volumeValue" class="volume-value">100%</span>
+      </div>
+    </section>
+
+    <!-- Compact Player Settings -->
+    <details class="settings-drawer">
+      <summary>Player &amp; Server Settings</summary>
+      <div class="settings-body">
+        <label class="field-label">
+          Display Name
+          <div class="inline-field">
+            <input id="displayNameInput" type="text" maxlength="24" placeholder="Player name" />
+            <button id="saveNameBtn" type="button" class="btn btn-secondary">Save</button>
+          </div>
+        </label>
+        <label class="field-label">
+          Voice Backend URL
+          <div class="inline-field">
+            <input id="backendUrlInput" type="url" placeholder="http://localhost:3001" />
+            <button id="saveBackendBtn" type="button" class="btn btn-secondary">Save</button>
+          </div>
+        </label>
+      </div>
+    </details>
+  </div>
+
+  <script src="../scripts/messaging.js"></script>
+  <script src="../scripts/room-detector.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
+
