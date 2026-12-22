@@ -307,3 +307,90 @@
         socket.emit('rtc:offer', {
           to: peerInfo.clientId,
           sdp: entry.pc.localDescription,
+        });
+      }
+      reportState('connected');
+    });
+
+    socket.on('rtc:peer-joined', ({ clientId: peerId, displayName: peerName, muted: peerMuted }) => {
+      if (generation !== activeGeneration || peerId === localClientId) return;
+      createPeerConnection(peerId, peerName, peerMuted);
+      reportState('connected');
+    });
+
+    socket.on('rtc:offer', async ({ from, fromName, sdp }) => {
+      if (generation !== activeGeneration) return;
+      const entry = createPeerConnection(from, fromName, false);
+      await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      const answer = await entry.pc.createAnswer();
+      await entry.pc.setLocalDescription(answer);
+      socket.emit('rtc:answer', {
+        to: from,
+        sdp: entry.pc.localDescription,
+      });
+      reportState('connected');
+    });
+
+    socket.on('rtc:answer', async ({ from, sdp }) => {
+      const entry = peers.get(from);
+      if (!entry) return;
+      await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    });
+
+    socket.on('rtc:ice-candidate', async ({ from, candidate }) => {
+      const entry = peers.get(from);
+      if (!entry || !candidate) return;
+      try {
+        await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (_) {}
+    });
+
+    socket.on('rtc:peer-mute', ({ clientId: peerId, muted: peerMuted }) => {
+      const entry = peers.get(peerId);
+      if (entry) {
+        entry.muted = Boolean(peerMuted);
+        reportState('connected');
+      }
+    });
+
+    socket.on('rtc:peer-speaking', ({ clientId: peerId, speaking }) => {
+      const entry = peers.get(peerId);
+      if (entry) {
+        entry.speaking = Boolean(speaking);
+        reportState('connected');
+      }
+    });
+
+    socket.on('rtc:peer-left', ({ clientId: peerId }) => {
+      removePeer(peerId);
+      reportState('connected');
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((message) => {
+    const type = message?.type;
+
+    if (type === MSG.OFFSCREEN_CONNECT) {
+      connectP2P(message.payload || {});
+    } else if (type === MSG.OFFSCREEN_DISCONNECT) {
+      activeGeneration += 1;
+      disconnectCurrentSession();
+    } else if (type === MSG.OFFSCREEN_SET_MUTED) {
+      currentMuted = Boolean(message.payload?.muted);
+      if (localStream) {
+        for (const track of localStream.getAudioTracks()) {
+          track.enabled = !currentMuted;
+        }
+      }
+      socket?.emit('rtc:mute', { muted: currentMuted });
+      reportState('connected');
+    } else if (type === MSG.OFFSCREEN_SET_VOLUME) {
+      currentVolume = Math.max(0, Math.min(1, Number(message.payload?.volume ?? 1)));
+      for (const peer of peers.values()) {
+        if (peer.audioEl) {
+          peer.audioEl.volume = currentVolume;
+        }
+      }
+    }
+  });
+})();
