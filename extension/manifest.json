@@ -10,6 +10,7 @@
   ],
   "host_permissions": [
     "*://*.smashkarts.io/*",
+    "https://smashvoice-backend.onrender.com/*",
     "http://localhost:3001/*"
   ],
   "icons": {

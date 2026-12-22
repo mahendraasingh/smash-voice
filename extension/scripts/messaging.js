@@ -51,7 +51,7 @@
   globalScope.SmashVoiceConstants = {
     MSG,
     UI_STATES,
-    DEFAULT_BACKEND_URL: 'http://localhost:3001',
+    DEFAULT_BACKEND_URL: 'https://smashvoice-backend.onrender.com',
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 
