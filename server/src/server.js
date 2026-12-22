@@ -115,3 +115,32 @@ io.on('connection', (socket) => {
       socket.to(roomId).emit('rtc:peer-speaking', {
         clientId,
         speaking: Boolean(speaking),
+      });
+    }
+  });
+
+  const handleDisconnect = () => {
+    if (clientSockets.get(clientId) === socket.id) {
+      clientSockets.delete(clientId);
+    }
+    const result = roomService.leaveRoom({ clientId });
+    if (result.left && result.voiceRoomId) {
+      socket.to(result.voiceRoomId).emit('rtc:peer-left', {
+        voiceRoomId: result.voiceRoomId,
+        clientId,
+      });
+    }
+  };
+
+  socket.on('rtc:leave', handleDisconnect);
+  socket.on('disconnect', handleDisconnect);
+});
+
+const pruneInterval = setInterval(() => {
+  roomService.pruneStaleParticipants();
+}, 5 * 60 * 1000);
+pruneInterval.unref();
+
+server.listen(config.port, () => {
+  console.log(`[SmashVoice] P2P WebRTC Signaling Backend listening on http://localhost:${config.port}`);
+});
