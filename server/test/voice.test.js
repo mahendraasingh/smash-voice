@@ -69,3 +69,61 @@ test('join, multi-user grouping, room switching, and single-user leave', async (
     body: { roomCode: 'ABC123' },
   });
   assert.equal(joinB.status, 200);
+  assert.equal(joinB.data.voiceRoomId, joinA.data.voiceRoomId);
+  assert.equal(joinB.data.participants.length, 2);
+
+  // Player D joins XYZ789 (isolated)
+  const joinD = await api('/api/voice/join', {
+    method: 'POST',
+    clientId: 'client_player_d',
+    displayName: 'Dave',
+    body: { roomCode: 'XYZ789' },
+  });
+  assert.equal(joinD.status, 200);
+  assert.notEqual(joinD.data.voiceRoomId, joinA.data.voiceRoomId);
+  assert.equal(joinD.data.participants.length, 1);
+
+  // Player B cannot enumerate XYZ789
+  const enumAttempt = await api('/api/voice/participants?roomCode=XYZ789', {
+    clientId: 'client_player_b',
+  });
+  assert.equal(enumAttempt.status, 403);
+
+  // Player A leaves ABC123 -> Player B remains connected
+  const leaveA = await api('/api/voice/leave', {
+    method: 'POST',
+    clientId: 'client_player_a',
+    body: { roomCode: 'ABC123' },
+  });
+  assert.equal(leaveA.status, 200);
+  assert.equal(leaveA.data.left, true);
+
+  const statusB = await api('/api/voice/status', { clientId: 'client_player_b' });
+  assert.equal(statusB.status, 200);
+  assert.equal(statusB.data.connected, true);
+  assert.equal(statusB.data.participantCount, 1);
+
+  // Player B switches to XYZ789 -> joins Dave
+  const switchB = await api('/api/voice/join', {
+    method: 'POST',
+    clientId: 'client_player_b',
+    displayName: 'Bob',
+    body: { roomCode: 'XYZ789' },
+  });
+  assert.equal(switchB.status, 200);
+  assert.equal(switchB.data.voiceRoomId, joinD.data.voiceRoomId);
+  assert.equal(switchB.data.participants.length, 2);
+});
+
+test('validation and auth checks reject malformed requests', async () => {
+  const noAuth = await api('/api/voice/status', { clientId: '' });
+  assert.equal(noAuth.status, 401);
+
+  const badRoom = await api('/api/voice/join', {
+    method: 'POST',
+    clientId: 'client_player_z',
+    body: { roomCode: '!' },
+  });
+  assert.equal(badRoom.status, 400);
+});
+
