@@ -56,3 +56,62 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('rtc:offer', ({ to, sdp }) => {
+    const senderRoom = getPeerRoom(clientId);
+    const targetRoom = getPeerRoom(to);
+    if (!senderRoom || senderRoom !== targetRoom) return;
+
+    const targetSocketId = clientSockets.get(to);
+    if (targetSocketId) {
+      io.to(targetSocketId).emit('rtc:offer', {
+        from: clientId,
+        fromName: displayName,
+        sdp,
+      });
+    }
+  });
+
+  socket.on('rtc:answer', ({ to, sdp }) => {
+    const senderRoom = getPeerRoom(clientId);
+    const targetRoom = getPeerRoom(to);
+    if (!senderRoom || senderRoom !== targetRoom) return;
+
+    const targetSocketId = clientSockets.get(to);
+    if (targetSocketId) {
+      io.to(targetSocketId).emit('rtc:answer', {
+        from: clientId,
+        sdp,
+      });
+    }
+  });
+
+  socket.on('rtc:ice-candidate', ({ to, candidate }) => {
+    const senderRoom = getPeerRoom(clientId);
+    const targetRoom = getPeerRoom(to);
+    if (!senderRoom || senderRoom !== targetRoom) return;
+
+    const targetSocketId = clientSockets.get(to);
+    if (targetSocketId) {
+      io.to(targetSocketId).emit('rtc:ice-candidate', {
+        from: clientId,
+        candidate,
+      });
+    }
+  });
+
+  socket.on('rtc:mute', ({ muted }) => {
+    const updated = roomService.setParticipantMute({ clientId, muted });
+    if (updated) {
+      socket.to(updated.voiceRoomId).emit('rtc:peer-mute', {
+        clientId,
+        muted: Boolean(muted),
+      });
+    }
+  });
+
+  socket.on('rtc:speaking', ({ speaking }) => {
+    const roomId = getPeerRoom(clientId);
+    if (roomId) {
+      socket.to(roomId).emit('rtc:peer-speaking', {
+        clientId,
+        speaking: Boolean(speaking),
