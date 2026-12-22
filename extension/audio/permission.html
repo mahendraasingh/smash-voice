@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SmashVoice — Microphone Access</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at top, #1b1530 0%, #0b0d14 65%);
+      color: #f4f6fb;
+    }
+    .card {
+      width: min(440px, 90vw);
+      background: #131724;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(139, 92, 246, 0.18);
+      color: #c4b5fd;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+    }
+    p {
+      margin: 0 0 20px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #9aa4bf;
+    }
+    button {
+      width: 100%;
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      background: linear-gradient(135deg, #7c3aed, #38bdf8);
+      cursor: pointer;
+    }
+    button:hover {
+      filter: brightness(1.08);
+    }
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      min-height: 20px;
+    }
+    .ok { color: #34d399; }
+    .err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">SmashVoice Audio Setup</div>
+    <h1>Enable Microphone Access</h1>
+    <p>
+      SmashVoice needs your microphone permission to let you talk with players in your
+      Smash Karts private match. Audio is never recorded.
+    </p>
+    <button id="grantBtn">Allow Microphone</button>
+    <div id="status" class="status"></div>
+  </div>
+  <script src="../scripts/messaging.js"></script>
+  <script src="permission.js"></script>
+</body>
+</html>
+
