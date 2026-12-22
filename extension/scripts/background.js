@@ -315,3 +315,173 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       state.voice.uiState = computeIdleUiState();
       broadcastState();
     }
+    return false;
+  }
+
+  if (type === MSG.GAME_TAB_UNLOADING && sender.tab?.id) {
+    const tabId = sender.tab.id;
+    tabSessions.delete(tabId);
+    if (state.voice.activeTabId === tabId) {
+      disconnectVoice({ nextUiState: computeIdleUiState(), manual: false });
+    } else {
+      broadcastState();
+    }
+    return false;
+  }
+
+  if (type === MSG.GET_STATE) {
+    initPromise.then(() => {
+      if (!state.voice.roomCode && state.voice.uiState === UI_STATES.GAME_NOT_DETECTED) {
+        state.voice.uiState = computeIdleUiState();
+      }
+      sendResponse(buildPublicState());
+    });
+    return true;
+  }
+
+  if (type === MSG.JOIN_ROOM_MANUAL) {
+    const roomCode = message.payload?.roomCode;
+    const preferred = getPreferredGameTab();
+    const tabId = preferred ? preferred.tabId : null;
+    connectToRoom({ tabId, roomCode, detectionMode: 'manual' });
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (type === MSG.LEAVE_VOICE) {
+    disconnectVoice({
+      nextUiState: UI_STATES.MANUALLY_DISCONNECTED,
+      manual: true,
+      notifyBackend: true,
+    });
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (type === MSG.TOGGLE_MUTE || type === MSG.SET_MUTED) {
+    const nextMuted =
+      type === MSG.TOGGLE_MUTE ? !state.muted : Boolean(message.payload?.muted);
+    state.muted = nextMuted;
+    chrome.runtime.sendMessage(
+      { type: MSG.OFFSCREEN_SET_MUTED, payload: { muted: nextMuted } },
+      () => void chrome.runtime.lastError
+    );
+    broadcastState();
+    sendResponse({ muted: nextMuted });
+    return false;
+  }
+
+  if (type === MSG.SET_VOLUME) {
+    const vol = Math.max(0, Math.min(1, Number(message.payload?.volume ?? 1)));
+    state.volume = vol;
+    chrome.storage.local.set({ volume: vol });
+    chrome.runtime.sendMessage(
+      { type: MSG.OFFSCREEN_SET_VOLUME, payload: { volume: vol } },
+      () => void chrome.runtime.lastError
+    );
+    broadcastState();
+    sendResponse({ volume: vol });
+    return false;
+  }
+
+  if (type === MSG.SET_PTT) {
+    state.pushToTalk = Boolean(message.payload?.enabled);
+    chrome.storage.local.set({ pushToTalk: state.pushToTalk });
+    broadcastState();
+    sendResponse({ pushToTalk: state.pushToTalk });
+    return false;
+  }
+
+  if (type === MSG.SET_DISPLAY_NAME) {
+    const name = String(message.payload?.displayName || '').trim().slice(0, 24);
+    if (name) {
+      state.displayName = name;
+      chrome.storage.local.set({ displayName: name });
+      broadcastState();
+    }
+    sendResponse({ displayName: state.displayName });
+    return false;
+  }
+
+  if (type === MSG.SET_BACKEND_URL) {
+    const url = String(message.payload?.backendUrl || '').trim();
+    if (url) {
+      state.backendUrl = url;
+      chrome.storage.local.set({ backendUrl: url });
+      broadcastState();
+    }
+    sendResponse({ backendUrl: state.backendUrl });
+    return false;
+  }
+
+  if (type === MSG.REQUEST_MIC_PERMISSION) {
+    openPermissionPrompt();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (type === MSG.MIC_PERMISSION_GRANTED) {
+    state.micPermission = 'granted';
+    chrome.storage.local.set({ micPermission: 'granted' });
+    if (state.voice.uiState === UI_STATES.MIC_PERMISSION_REQUIRED && state.voice.roomCode) {
+      connectToRoom({
+        tabId: state.voice.activeTabId,
+        roomCode: state.voice.roomCode,
+        detectionMode: state.voice.detectionMode,
+      });
+    } else {
+      state.voice.uiState = computeIdleUiState();
+      broadcastState();
+    }
+    return false;
+  }
+
+  if (type === MSG.MIC_PERMISSION_DENIED) {
+    state.micPermission = 'denied';
+    chrome.storage.local.set({ micPermission: 'denied' });
+    state.voice.uiState = UI_STATES.MIC_PERMISSION_REQUIRED;
+    state.voice.error = 'Microphone permission was denied. Allow microphone access to speak.';
+    broadcastState();
+    return false;
+  }
+
+  if (type === MSG.OFFSCREEN_STATE_CHANGED) {
+    const payload = message.payload || {};
+    if (payload.generation && payload.generation !== state.voice.generation) {
+      return false; // Stale offscreen event from previous connection generation
+    }
+
+    if (payload.status === 'connected') {
+      state.voice.uiState = UI_STATES.VOICE_CONNECTED;
+      state.voice.error = null;
+      state.micPermission = 'granted';
+      chrome.storage.local.set({ micPermission: 'granted' });
+    } else if (payload.status === 'reconnecting') {
+      state.voice.uiState = UI_STATES.RECONNECTING;
+    } else if (payload.status === 'disconnected') {
+      if (!state.voice.manuallyDisconnected) {
+        state.voice.uiState = payload.reason
+          ? UI_STATES.NETWORK_DISCONNECTED
+          : computeIdleUiState();
+        state.voice.error = payload.reason || null;
+      }
+    } else if (payload.status === 'mic_permission_required') {
+      state.micPermission = 'denied';
+      state.voice.uiState = UI_STATES.MIC_PERMISSION_REQUIRED;
+      state.voice.error = payload.error || 'Microphone permission is required.';
+    } else if (payload.status === 'error') {
+      state.voice.uiState = UI_STATES.NETWORK_DISCONNECTED;
+      state.voice.error = payload.error || 'Voice connection error.';
+    }
+
+    if (Array.isArray(payload.participants)) {
+      state.voice.participants = payload.participants;
+    }
+
+    broadcastState();
+    return false;
+  }
+
+  return false;
+});
+
