@@ -87,3 +87,75 @@
             };
           }
         }
+      }
+
+      return null;
+    }
+
+    /**
+     * Reserved for supported DOM-based detection if Smash Karts ever exposes
+     * a public DOM element for private room codes.
+     */
+    detectFromDom() {
+      return null;
+    }
+
+    detect() {
+      const onSmashKarts = this.isSmashKartsHost();
+      const canvasPresent = onSmashKarts ? this.hasGameCanvas() : false;
+
+      if (!onSmashKarts) {
+        return {
+          onSmashKarts: false,
+          canvasPresent: false,
+          roomCode: null,
+          detectionMode: 'unavailable',
+          method: 'not-on-smashkarts',
+          confidence: 'none',
+          reason: 'Smash Karts page not active.',
+        };
+      }
+
+      const urlMatch = this.detectFromUrl();
+      if (urlMatch) {
+        return {
+          onSmashKarts: true,
+          canvasPresent,
+          roomCode: urlMatch.roomCode,
+          detectionMode: 'automatic',
+          method: urlMatch.method,
+          confidence: urlMatch.confidence,
+          reason: null,
+        };
+      }
+
+      const domMatch = this.detectFromDom();
+      if (domMatch) {
+        return {
+          onSmashKarts: true,
+          canvasPresent,
+          roomCode: domMatch.roomCode,
+          detectionMode: 'automatic',
+          method: domMatch.method,
+          confidence: domMatch.confidence,
+          reason: null,
+        };
+      }
+
+      return {
+        onSmashKarts: true,
+        canvasPresent,
+        roomCode: null,
+        detectionMode: 'unavailable',
+        method: canvasPresent ? 'unity-webgl-canvas' : 'waiting-for-canvas',
+        confidence: 'none',
+        reason:
+          'Smash Karts renders room codes inside a Unity WebGL canvas, which is not exposed in the DOM.',
+      };
+    }
+  }
+
+  globalScope.SmashVoiceRoomDetector = SmashVoiceRoomDetector;
+  globalScope.SmashVoiceParseRoomCode = parseRoomCode;
+})(typeof globalThis !== 'undefined' ? globalThis : self);
+
