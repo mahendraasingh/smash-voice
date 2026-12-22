@@ -58,3 +58,76 @@ smashvoice/
 1. **Node.js** v20+ and **npm**
 2. **Google Chrome** (or Chromium-based browser supporting Manifest V3 & Offscreen API)
 3. **LiveKit Server** — either a free [LiveKit Cloud](https://cloud.livekit.io/) project or a self-hosted `livekit-server` instance.
+
+---
+
+## 1. Backend Setup & Startup
+
+1. Navigate to the `server/` directory and install dependencies:
+   ```bash
+   cd server
+   npm install
+   ```
+
+2. Configure environment variables in `server/.env` (copy from `server/.env.example`):
+   ```env
+   PORT=3001
+   NODE_ENV=development
+   ALLOWED_ORIGINS=http://localhost:3001,chrome-extension://*
+   ROOM_HASH_SECRET=<generate-a-long-random-secret>
+   LIVEKIT_URL=wss://your-project.livekit.cloud
+   LIVEKIT_API_KEY=your-livekit-api-key
+   LIVEKIT_API_SECRET=your-livekit-api-secret
+   LIVEKIT_TOKEN_TTL=15m
+   ```
+
+3. Start the backend:
+   ```bash
+   npm start
+   ```
+   Verify health at `http://localhost:3001/health`.
+
+---
+
+## 2. Chrome Extension Installation
+
+1. Open Chrome and navigate to `chrome://extensions`.
+2. Enable **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the `extension/` folder.
+4. Pin **SmashVoice** to your Chrome toolbar.
+
+---
+
+## 3. Usage
+
+1. Open `https://smashkarts.io/` and create or join a private match.
+2. Click the **SmashVoice** extension icon.
+3. Enter your Smash Karts private room code (e.g., `ABC123`) and click **Connect**.
+4. If prompted, click **Enable Microphone** in the permission tab to allow microphone access.
+5. Share the same Smash Karts private room code with friends—anyone using SmashVoice with that code joins the same isolated LiveKit voice channel (`private_<hmac>`).
+6. Voice stays active even when the popup closes, and automatically disconnects when you leave or close the Smash Karts tab.
+
+---
+
+## 4. Testing
+
+Run the backend automated test suite:
+```bash
+cd server
+npm test
+```
+
+Manual end-to-end verification checklist (requires configured LiveKit credentials in `server/.env`):
+- Open two Chrome profiles (or two devices) on `https://smashkarts.io/`, join the same room code `ABC123`, and verify bidirectional audio, mute/unmute, speaking indicators, and volume slider.
+- Connect another user to `XYZ789` and confirm complete room isolation.
+- Close the Smash Karts tab and verify automatic microphone release and disconnection.
+
+---
+
+## Security & Known Limitations
+
+- **Code-based grouping, not match verification**: Because Smash Karts does not expose a public room-membership API, a private room code acts as a grouping identifier rather than cryptographic proof that a voice participant is physically inside the game match.
+- **No secrets in extension**: LiveKit API keys/secrets remain strictly on the backend; the extension only receives short-lived (`15m`) LiveKit room tokens.
+- **No raw room code storage**: Room codes are deterministically mapped via HMAC-SHA256 (`private_<hash>`) on the server.
+- **No recording**: Voice streams are peer-to-SFU real-time audio via LiveKit and are never recorded.
+
