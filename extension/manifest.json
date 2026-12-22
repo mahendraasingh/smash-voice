@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "SmashVoice",
+  "version": "1.0.0",
+  "description": "Play Together. Talk Together. No Discord Required. Real-time private match voice chat for Smash Karts.",
+  "permissions": [
+    "offscreen",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.smashkarts.io/*",
+    "http://localhost:3001/*"
+  ],
+  "icons": {
+    "16": "assets/icon-16.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "SmashVoice",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "48": "assets/icon-48.png",
+      "128": "assets/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "scripts/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.smashkarts.io/*"
+      ],
+      "js": [
+        "scripts/messaging.js",
+        "scripts/room-detector.js",
+        "scripts/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
+
