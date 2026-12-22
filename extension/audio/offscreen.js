@@ -137,6 +137,7 @@
       muted,
       speaking: false,
       audioEl: null,
+      pendingCandidates: [],
     };
     peers.set(peerId, entry);
 
@@ -156,18 +157,28 @@
     };
 
     pc.ontrack = (event) => {
-      const [remoteStream] = event.streams;
-      if (!remoteStream) return;
+      const remoteStream =
+        (event.streams && event.streams[0]) || new MediaStream([event.track]);
       if (!entry.audioEl) {
         const audio = document.createElement('audio');
         audio.autoplay = true;
+        audio.playsInline = true;
         audio.volume = currentVolume;
         audio.srcObject = remoteStream;
         audioContainer.appendChild(audio);
+        audio.play().catch(() => {});
         entry.audioEl = audio;
       } else {
         entry.audioEl.srcObject = remoteStream;
+        entry.audioEl.play().catch(() => {});
       }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') {
+        pc.restartIce();
+      }
+      reportState('connected');
     };
 
     pc.onconnectionstatechange = () => {
@@ -322,6 +333,12 @@
       if (generation !== activeGeneration) return;
       const entry = createPeerConnection(from, fromName, false);
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      for (const c of entry.pendingCandidates) {
+        try {
+          await entry.pc.addIceCandidate(new RTCIceCandidate(c));
+        } catch (_) {}
+      }
+      entry.pendingCandidates = [];
       const answer = await entry.pc.createAnswer();
       await entry.pc.setLocalDescription(answer);
       socket.emit('rtc:answer', {
@@ -335,11 +352,21 @@
       const entry = peers.get(from);
       if (!entry) return;
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      for (const c of entry.pendingCandidates) {
+        try {
+          await entry.pc.addIceCandidate(new RTCIceCandidate(c));
+        } catch (_) {}
+      }
+      entry.pendingCandidates = [];
     });
 
     socket.on('rtc:ice-candidate', async ({ from, candidate }) => {
       const entry = peers.get(from);
       if (!entry || !candidate) return;
+      if (!entry.pc.remoteDescription) {
+        entry.pendingCandidates.push(candidate);
+        return;
+      }
       try {
         await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (_) {}
