@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmashVoice</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <img src="../assets/icon-48.png" alt="SmashVoice" class="logo" />
+        <div>
+          <h1 class="title">SmashVoice</h1>
+          <p class="tagline">Play Together. Talk Together.</p>
+        </div>
+      </div>
+      <div id="statusPill" class="status-pill status-idle">
+        <span class="status-dot"></span>
+        <span id="statusText">Checking...</span>
+      </div>
+    </header>
+
+    <!-- Error / Alert Banner -->
+    <div id="alertBanner" class="alert hidden"></div>
+
+    <!-- Microphone Permission Prompt Card -->
+    <section id="micPermissionCard" class="card card-warning hidden">
+      <div class="card-header">
+        <span class="card-title">Microphone Access Required</span>
+      </div>
+      <p class="muted-text">
+        Allow microphone access so teammates in your Smash Karts private room can hear you.
+      </p>
+      <button id="grantMicBtn" class="btn btn-primary btn-full">Enable Microphone</button>
+    </section>
+
+    <!-- Game Room Section -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-title">Game Room</span>
+        <span id="detectionModeBadge" class="badge badge-muted">Unavailable</span>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Smash Karts</span>
+          <span id="gameDetectionValue" class="meta-value">Not Detected</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Private Room</span>
+          <span id="roomCodeValue" class="meta-value mono">—</span>
+        </div>
+      </div>
+
+      <!-- Manual Room Fallback -->
+      <div id="manualRoomSection" class="manual-section">
+        <p id="fallbackNotice" class="fallback-notice">
+          Automatic room detection is unavailable. Enter your Smash Karts private room code to connect.
+        </p>
+        <form id="manualJoinForm" class="join-form">
+          <input
+            id="roomCodeInput"
+            type="text"
+            maxlength="24"
+            placeholder="Room code (e.g. ABC123)"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+          <button type="submit" id="joinBtn" class="btn btn-primary">Connect</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Participants Section -->
+    <section id="participantsCard" class="card">
